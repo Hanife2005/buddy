@@ -27,8 +27,27 @@ const server = http.createServer((req, res) => {
     req.on('data', (c) => (body += c));
     req.on('end', () => {
       const modell = url.pathname.slice(6).split(':')[0];
-      LOG.push({ typ: 'rest', modell, key: url.searchParams.get('key'), promptLaenge: body.length, prompt: JSON.parse(body).contents[0].parts[0].text });
+      const anfrage = JSON.parse(body);
       res.setHeader('Access-Control-Allow-Origin', '*');
+      const istChat = !(anfrage.generationConfig && anfrage.generationConfig.responseMimeType === 'application/json');
+      if (istChat) {
+        LOG.push({
+          typ: 'chat', modell, tools: anfrage.tools || null,
+          system: anfrage.systemInstruction.parts[0].text,
+          inhalte: anfrage.contents,
+        });
+        if (anfrage.tools && process.env.OHNE_SUCHE) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ error: { message: 'Tool use with google_search is not supported for this model.' } }));
+        }
+        const letzte = anfrage.contents[anfrage.contents.length - 1].parts[0].text;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ candidates: [{ content: { parts: [
+          { text: 'interne Überlegung', thought: true },
+          { text: `Das klingt spannend! Erzähl mir mehr. (Antwort auf: ${letzte.slice(0, 40)})` },
+        ] } }] }));
+      }
+      LOG.push({ typ: 'rest', modell, key: url.searchParams.get('key'), promptLaenge: body.length, prompt: anfrage.contents[0].parts[0].text });
       if (modell === 'gemini-3.5-flash-lite') {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: { message: `models/${modell} is not found for API version v1beta` } }));
@@ -76,6 +95,7 @@ wss.on('connection', (ws, req) => {
     if (m.setup) {
       LOG.push({ typ: 'setup', key, setup: m.setup });
       if (modus === 'falsch') return ws.close(1007, 'API key not valid. Please pass a valid API key.');
+      if (process.env.OHNE_V4 && m.setup.model === 'models/gemini-4-live') return ws.close(1008, 'models/gemini-4-live is not found for API version v1beta, or is not supported for bidiGenerateContent.');
       if (m.setup.tools && process.env.OHNE_SUCHE) return ws.close(1007, 'Invalid JSON payload received. Unknown name "googleSearch"');
       if (m.setup.realtimeInputConfig && process.env.SETUP_STRENG) return ws.close(1007, 'Invalid JSON payload received. Unknown name "realtimeInputConfig"');
       // Als Binärframe senden, wie Google es oft tut (prüft Blob-Behandlung).

@@ -38,23 +38,26 @@ export function setupNachricht({ modell, systemText, stimme, tempo, minimal, suc
   return { setup };
 }
 
+// Liefert einen Text-Schlüssel (für i18n) plus Details: { key, d, c }
 export function fehlerText(code, grund) {
   const g = grund || '';
-  if (/api[ _-]?key|API_KEY|permission|unauthori[sz]ed|PERMISSION_DENIED/i.test(g)) {
-    return 'Google lehnt den Schlüssel ab. Prüfe in den Einstellungen, ob der Gemini-Schlüssel vollständig und richtig eingefügt ist.';
-  }
-  if (/quota|RESOURCE_EXHAUSTED|rate limit|exceeded/i.test(g)) {
-    return 'Das kostenlose Kontingent von Google ist gerade ausgeschöpft. Versuch es später noch einmal.';
-  }
-  if (/not found|not supported|unsupported|is not available|models\//i.test(g)) {
-    return `Das KI-Modell ist bei Google nicht (mehr) verfügbar. Unter Einstellungen → Technik kannst du ein anderes Modell eintragen. (Google meldet: ${g})`;
-  }
-  if (code === 1006) return 'Die Verbindung zu Google ist abgebrochen. Prüfe dein Internet.';
-  return `Verbindung beendet (Code ${code}${g ? `: ${g}` : ''}).`;
+  if (/api[ _-]?key|API_KEY|permission|unauthori[sz]ed|PERMISSION_DENIED/i.test(g)) return { key: 'err_key' };
+  if (/quota|RESOURCE_EXHAUSTED|rate limit|exceeded/i.test(g)) return { key: 'err_quota' };
+  if (istModellFehlerGrund(g)) return { key: 'err_modell', d: g };
+  if (code === 1006) return { key: 'err_netz' };
+  return { key: 'err_code', c: code, d: g };
+}
+
+function istModellFehlerGrund(g) {
+  return /not found|not supported|unsupported|is not available|models\//i.test(g || '');
 }
 
 function istKonfigFehler(code, grund) {
   return code === 1007 && !/api[ _-]?key|quota|exhaust|models\/|not found/i.test(grund || '');
+}
+
+function meldung(key, extra) {
+  return { key, ...(extra || {}) };
 }
 
 function zuBase64(buffer) {
@@ -135,6 +138,9 @@ export class LiveAnruf {
     this.goAway = false;
     this.tonGestoert = false;
     this.tokens = 0;
+    this.modelle = [...new Set([opts.modell, ...(opts.ersatzModelle || [])].filter(Boolean))];
+    this.modellIndex = 0;
+    this.modell = this.modelle[0];
   }
 
   _log(text) {
@@ -153,22 +159,23 @@ export class LiveAnruf {
       if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
     } catch {}
     this._log(`Start · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 90)}`);
-    this._init().catch((e) => this._ende('fehler', (e && e.message) || String(e)));
+    this._init().catch((e) => {
+      const m = (e && e.message) || String(e);
+      this._ende('fehler', m.startsWith('err_') ? meldung(m) : meldung('err_code', { c: '-', d: m }));
+    });
   }
 
   async _init() {
-    this.onStatus('Mikrofon wird gestartet …');
+    this.onStatus('st_mikro');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw new Error('Dieser Browser erlaubt keinen Mikrofonzugriff. Bitte öffne Buddy in Safari.');
+      throw new Error('err_browser');
     }
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });
     } catch (e) {
-      throw new Error(
-        'Kein Zugriff aufs Mikrofon. Erlaube das Mikrofon in Safari: auf „aA“ links in der Adressleiste tippen → Website-Einstellungen → Mikrofon → Erlauben.',
-      );
+      throw new Error('err_mikro');
     }
     if (this.beendet) return this._aufraeumen();
     const spur = this.stream.getAudioTracks()[0];
@@ -194,7 +201,7 @@ export class LiveAnruf {
     await this.ctx.resume().catch(() => {});
     this._log(`Audio bereit (${this.ctx.sampleRate} Hz, Status ${this.ctx.state})`);
 
-    await this.ctx.audioWorklet.addModule(new URL('./mic-worklet.js?v=4', import.meta.url));
+    await this.ctx.audioWorklet.addModule(new URL('./mic-worklet.js?v=5', import.meta.url));
     if (this.beendet) return this._aufraeumen();
 
     this.quelle = this.ctx.createMediaStreamSource(this.stream);
@@ -251,7 +258,7 @@ export class LiveAnruf {
   _verbinden() {
     this.verbindungen++;
     const nr = this.verbindungen;
-    this.onStatus(this.fortsetzen ? 'Verbindung wird wiederhergestellt …' : 'Verbinde …');
+    this.onStatus(this.fortsetzen ? 'st_wieder' : 'st_verbinde');
     const mitSuche = !!this.suche && !this.ohneSuche && !this.minimal;
     this._log(`Verbindung ${nr} wird aufgebaut${this.minimal ? ' (vereinfacht)' : ''}${mitSuche ? ' mit Google-Suche' : ''}`);
     const ws = new WebSocket(`${wsAdresse()}?key=${encodeURIComponent(this.apiKey)}`);
@@ -260,10 +267,7 @@ export class LiveAnruf {
     this.setupTimer = setTimeout(() => {
       if (!this.bereit && ws === this.ws) {
         this._log('Keine Antwort auf Verbindungsaufbau (15 s)');
-        this._ende(
-          this.startZeit ? 'getrennt' : 'fehler',
-          'Google antwortet nicht. Prüfe deine Internetverbindung und versuch es noch einmal.',
-        );
+        this._ende(this.startZeit ? 'getrennt' : 'fehler', meldung('err_timeout'));
       }
     }, 15000);
 
@@ -284,6 +288,14 @@ export class LiveAnruf {
       clearTimeout(this.setupTimer);
       this._log(`Verbindung ${nr} geschlossen: Code ${e.code}${e.reason ? ` – ${e.reason}` : ''}`);
       if (!this.bereit && !this.startZeit) {
+        if (istModellFehlerGrund(e.reason) && this.modellIndex < this.modelle.length - 1) {
+          this.modellIndex++;
+          this.modell = this.modelle[this.modellIndex];
+          this.ohneSuche = false;
+          this.minimal = false;
+          this._log(`Modell nicht verfügbar – versuche ${this.modell}`);
+          return this._verbinden();
+        }
         if (istKonfigFehler(e.code, e.reason)) {
           // Stufenweise vereinfachen: erst ohne Google-Suche, dann ganz einfache Einstellungen.
           if (mitSuche) {
@@ -308,10 +320,7 @@ export class LiveAnruf {
     this.neuVersuche++;
     this._log(`Neu verbinden (${grund}), Versuch ${this.neuVersuche}`);
     if (this.neuVersuche > MAX_NEUVERSUCHE) {
-      return this._ende(
-        'getrennt',
-        'Die Verbindung zu Google ist mehrmals abgebrochen. Vermutlich ist das kostenlose Kontingent gerade knapp. Versuch es in ein paar Minuten noch einmal.',
-      );
+      return this._ende('getrennt', meldung('err_mehrfach'));
     }
     this._userAbschliessen();
     this._buddyAbschliessen();
@@ -361,8 +370,9 @@ export class LiveAnruf {
       clearTimeout(this.setupTimer);
       if (!this.startZeit) this.startZeit = Date.now();
       this.letzteMicZeit = Date.now();
-      this._log(`Verbindung ${this.verbindungen} steht`);
-      this.onStatus('verbunden');
+      this._log(`Verbindung ${this.verbindungen} steht (Modell ${this.modell})`);
+      if (this.onModell) this.onModell(this.modell);
+      this.onStatus('st_verbunden');
       if (this.fortsetzen) {
         this._senden({
           realtimeInput: {
@@ -415,6 +425,7 @@ export class LiveAnruf {
     }
     if (m.toolCall) this._log(`Werkzeug-Aufruf von Google: ${JSON.stringify(m.toolCall).slice(0, 160)}`);
     if (m.goAway) {
+      this.onStatus('st_goaway');
       this._log(`Google kündigt Verbindungsende an (Restzeit ${JSON.stringify(m.goAway.timeLeft || '?')}, Tokens bisher ${this.tokens})`);
       this.goAway = true;
     }
@@ -498,7 +509,7 @@ export class LiveAnruf {
 
   _ende(grund, text) {
     if (this.beendet) return;
-    this._log(`Ende: ${grund}${text ? ` – ${text}` : ''}${this.tokens ? ` (Tokens ${this.tokens})` : ''}`);
+    this._log(`Ende: ${grund}${text ? ` – ${typeof text === 'string' ? text : JSON.stringify(text)}` : ''}${this.tokens ? ` (Tokens ${this.tokens})` : ''}`);
     this.beendet = true;
     clearTimeout(this.setupTimer);
     clearInterval(this.wachhund);
@@ -540,37 +551,46 @@ function einzelTest({ apiKey, modell, suche }) {
   return new Promise((resolve) => {
     let fertig = false;
     let ws;
-    const ende = (ok, text, code, grund) => {
+    const ende = (ok, fehler, code, grund) => {
       if (fertig) return;
       fertig = true;
       clearTimeout(timer);
       try {
         ws.close(1000);
       } catch {}
-      resolve({ ok, text, code, grund });
+      resolve({ ok, fehler, code, grund });
     };
     try {
       ws = new WebSocket(`${wsAdresse()}?key=${encodeURIComponent(apiKey)}`);
     } catch (e) {
-      resolve({ ok: false, text: e.message });
+      resolve({ ok: false, fehler: meldung('err_code', { c: '-', d: e.message }) });
       return;
     }
-    const timer = setTimeout(() => ende(false, 'Keine Antwort von Google (Zeitüberschreitung).'), 15000);
+    const timer = setTimeout(() => ende(false, meldung('err_timeout')), 15000);
     ws.onopen = () =>
       ws.send(JSON.stringify(setupNachricht({ modell, systemText: 'Test.', stimme: 'Kore', tempo: 'normal', minimal: false, suche })));
     ws.onmessage = async (e) => {
       const m = await nachrichtLesen(e.data);
-      if (m && m.setupComplete) ende(true, '');
+      if (m && m.setupComplete) ende(true, null);
     };
     ws.onclose = (e) => ende(false, fehlerText(e.code, e.reason), e.code, e.reason);
   });
 }
 
-export async function verbindungTesten({ apiKey, modell }) {
-  const mit = await einzelTest({ apiKey, modell, suche: true });
-  if (mit.ok) return { ok: true, text: `Verbindung klappt, Google-Suche verfügbar. Modell: ${modell}` };
-  if (!istKonfigFehler(mit.code, mit.grund)) return { ok: false, text: mit.text };
-  const ohne = await einzelTest({ apiKey, modell, suche: false });
-  if (ohne.ok) return { ok: true, text: `Verbindung klappt, aber ohne Google-Suche. Modell: ${modell}` };
-  return { ok: false, text: ohne.text };
+// Ergebnis: { ok, key, m } bzw. { ok: false, fehler: {key, …} }
+export async function verbindungTesten({ apiKey, modelle }) {
+  let letztes = null;
+  for (const modell of modelle) {
+    const mit = await einzelTest({ apiKey, modell, suche: true });
+    if (mit.ok) return { ok: true, key: 'test_ok_suche', m: modell };
+    if (istKonfigFehler(mit.code, mit.grund)) {
+      const ohne = await einzelTest({ apiKey, modell, suche: false });
+      if (ohne.ok) return { ok: true, key: 'test_ok_ohne', m: modell };
+      letztes = ohne;
+    } else {
+      letztes = mit;
+    }
+    if (!istModellFehlerGrund(letztes.grund)) break;
+  }
+  return { ok: false, fehler: letztes ? letztes.fehler : meldung('err_timeout') };
 }

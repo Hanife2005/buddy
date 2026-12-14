@@ -29,17 +29,83 @@ export async function textAnfrage(apiKey, modelle, prompt) {
         }),
       });
     } catch (e) {
-      throw new Error('Keine Verbindung zu Google. Prüfe dein Internet.');
+      throw new Error('err_offline');
     }
     const json = await antwort.json().catch(() => ({}));
     if (!antwort.ok) {
       letzterFehler = (json.error && json.error.message) || `HTTP ${antwort.status}`;
       if (istModellFehler(letzterFehler, antwort.status)) continue;
-      throw new Error(letzterFehler);
+      throw new Error(fehlerSchluessel(antwort.status, letzterFehler));
     }
-    const kandidat = json.candidates && json.candidates[0];
-    const text = ((kandidat && kandidat.content && kandidat.content.parts) || []).map((p) => p.text || '').join('');
-    return { modell, text };
+    return { modell, text: antwortText(json) };
+  }
+  throw new Error(letzterFehler);
+}
+
+function fehlerSchluessel(status, text) {
+  if (status === 429 || /quota|RESOURCE_EXHAUSTED/i.test(text)) return 'err_quota';
+  if (status === 401 || status === 403 || /api[ _-]?key|API_KEY/i.test(text)) return 'err_key';
+  return text;
+}
+
+function antwortText(json) {
+  const kandidat = json.candidates && json.candidates[0];
+  const teile = (kandidat && kandidat.content && kandidat.content.parts) || [];
+  return teile
+    .filter((p) => !p.thought)
+    .map((p) => p.text || '')
+    .join('')
+    .trim();
+}
+
+// Chat-Verlauf in das Format der Gemini-API bringen. Aufeinanderfolgende Nachrichten
+// derselben Seite werden zusammengefasst, und der Verlauf beginnt immer mit dem Nutzer.
+export function chatInhalte(verlauf) {
+  const inhalte = [];
+  for (const v of verlauf) {
+    const rolle = v.rolle === 'model' ? 'model' : 'user';
+    const letzte = inhalte[inhalte.length - 1];
+    if (letzte && letzte.role === rolle) letzte.parts[0].text += '\n' + v.text;
+    else inhalte.push({ role: rolle, parts: [{ text: v.text }] });
+  }
+  if (inhalte.length && inhalte[0].role === 'model') inhalte.unshift({ role: 'user', parts: [{ text: '(Chat beginnt)' }] });
+  return inhalte;
+}
+
+// Antwort im Chat: probiert die Modelle der Reihe nach; lehnt Google die Suche ab, ohne Suche.
+export async function chatAntwort({ apiKey, modelle, systemText, verlauf, suche }) {
+  let letzterFehler = 'Kein Chat-Modell verfügbar.';
+  const inhalte = chatInhalte(verlauf);
+  for (const modell of modelle) {
+    for (const mitSuche of suche ? [true, false] : [false]) {
+      const body = {
+        systemInstruction: { parts: [{ text: systemText }] },
+        contents: inhalte,
+        generationConfig: { temperature: 0.9, maxOutputTokens: 1200 },
+      };
+      if (mitSuche) body.tools = [{ googleSearch: {} }];
+      let antwort;
+      try {
+        antwort = await fetch(`${restAdresse()}${modell}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+      } catch (e) {
+        throw new Error('err_offline');
+      }
+      const json = await antwort.json().catch(() => ({}));
+      if (antwort.ok) {
+        const text = antwortText(json);
+        if (text) return { modell, text, suche: mitSuche };
+        letzterFehler = 'leere Antwort';
+        break;
+      }
+      letzterFehler = (json.error && json.error.message) || `HTTP ${antwort.status}`;
+      if (mitSuche && antwort.status === 400 && /tool|search|grounding/i.test(letzterFehler)) continue;
+      if (istModellFehler(letzterFehler, antwort.status)) break;
+      throw new Error(fehlerSchluessel(antwort.status, letzterFehler));
+    }
   }
   throw new Error(letzterFehler);
 }
