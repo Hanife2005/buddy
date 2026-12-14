@@ -18,13 +18,13 @@ import {
   importJson,
   tagSchluessel,
   bewertungenProTag,
-} from './store.js?v=5';
-import { systemPrompt, begruessung, zusammenfassungPrompt, effektivesTempo } from './prompt.js?v=5';
-import { LiveAnruf, verbindungTesten } from './live.js?v=5';
-import { textAnfrage, chatAntwort, jsonAusText, ergebnisBereinigen, faktenAktualisieren } from './summary.js?v=5';
-import { t, tIn, setSprache, aktuelleSprache, erkannteSprache, rolleText, rolleTextIn, datumsFormat, UI_SPRACHEN } from './i18n.js?v=5';
+} from './store.js?v=6';
+import { systemPrompt, begruessung, zusammenfassungPrompt, effektivesTempo } from './prompt.js?v=6';
+import { LiveAnruf, verbindungTesten } from './live.js?v=6';
+import { textAnfrage, chatAntwort, jsonAusText, ergebnisBereinigen, faktenAktualisieren } from './summary.js?v=6';
+import { t, tIn, setSprache, aktuelleSprache, erkannteSprache, rolleText, rolleTextIn, datumsFormat, UI_SPRACHEN } from './i18n.js?v=6';
 
-const VERSION = '2.0';
+const VERSION = '2.1';
 let daten = laden() || leereDaten();
 const app = document.getElementById('app');
 let ansicht = { name: 'chats' };
@@ -204,9 +204,9 @@ function vWillkommen() {
   <h1 class="gross-titel">${t('willkommen_titel')}</h1>
   <p class="leise">${t('willkommen_text')}</p>
   <form id="f-willkommen" class="formular">
+    <label>${t('alter_frage')}<input name="alter" type="number" required min="1" max="120" inputmode="numeric" value="${esc(e.alter || nu.alter)}">
+      <small class="leise">${t('alter18_hinweis')}</small></label>
     <label>${t('name_frage')}<input name="name" required autocomplete="given-name" value="${esc(e.name || nu.name)}"></label>
-    <label>${t('alter_frage')} <span class="leise">${t('optional')}</span><input name="alter" type="number" min="18" max="120" inputmode="numeric" value="${esc(e.alter || nu.alter)}"></label>
-    <label class="wahl"><input type="checkbox" name="alter18" required><span>${t('alter18')}<br><small class="leise">${t('alter18_hinweis')}</small></span></label>
     <fieldset><legend>${t('wofuer')}</legend>
       ${START_ROLLEN.map(
         (k, i) =>
@@ -231,6 +231,15 @@ function vWillkommen() {
       <input name="key" type="password" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…" value="${esc(e.key || getApiKey())}">
       <small class="leise">${t('schluessel_hilfe')}</small>
     </label>
+    <details class="anleitung-box">
+      <summary>${t('schluessel_wie')}</summary>
+      <ol>
+        <li>${t('schluessel_s1')}</li>
+        <li>${t('schluessel_s2')}</li>
+        <li>${t('schluessel_s3')}</li>
+        <li>${t('schluessel_s4')}</li>
+      </ol>
+    </details>
     <div class="hinweis">
       <b>${t('datenschutz_titel')}</b><br>${t('datenschutz_text')}
       <label class="wahl"><input type="checkbox" name="ok" required><span>${t('verstanden')}</span></label>
@@ -960,6 +969,7 @@ document.addEventListener('submit', (e) => {
   }
 
   if (form.id === 'f-willkommen') {
+    if (parseInt(f.alter, 10) < 18) return toast(t('fehler_18'));
     if (!f.key || f.key.length < 20) return toast(t('fehler_schluessel_kurz'));
     setApiKey(f.key);
     daten.nutzer = {

@@ -22,8 +22,8 @@ def browser_starten(p, **kw):
 
 def einrichten(seite, key, rolle="coach", name="Hanife", sprache="de", anrede="du"):
     seite.goto(BASE)
+    seite.fill("input[name=alter]", "45")
     seite.fill("input[name=name]", name)
-    seite.check("input[name=alter18]")
     seite.check(f"input[name=rolle][value={rolle}]")
     seite.select_option("select[name=sprache]", sprache)
     seite.check(f"input[name=anrede][value={anrede}]")

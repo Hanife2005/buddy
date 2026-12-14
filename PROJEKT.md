@@ -3,7 +3,7 @@
 Dieses Dokument hält fest, was wir entschieden haben, warum, was fertig ist und was als Nächstes kommt.
 Es wird bei jeder Weiterentwicklung aktualisiert.
 
-Stand: 14.12.2026 · Version 2.0
+Stand: 14.12.2026 · Version 2.1
 
 ---
 
@@ -83,7 +83,7 @@ Die KI ersetzt keine Menschen, sondern ermutigt, auf andere zuzugehen.
 - **Neue Rollen**: Vertraute Zuhörerin (Leyla) – geduldig, kultursensibel, drängt nie, ermutigt behutsam zu Fachleuten, stellt sich ehrlich als KI vor; Bewerbungstrainer (Jonas) – übt Fragen einzeln, wiederholt, gibt Feedback
 - Alle bisherigen Rollen (Coach, Plaudern, Sport, Reise, Denken, Marketing, Recruiting, CEO, IT, Eigene Rolle)
 - **Positive Grundhaltung** in allen Rollen (siehe Abschnitt 2)
-- Altersbestätigung ab 18 (Vorgabe von Google)
+- Einrichtung in der Reihenfolge Alter (Pflicht, ab 18 – Vorgabe von Google) → Name → Buddy; startet automatisch in der Sprache des Handys (DE/EN/TR); Schritt-für-Schritt-Anleitung zum Gemini-Schlüssel in allen drei Sprachen
 - Google-Suche pro Buddy, automatischer Rückfall ohne Suche; Gemini 4 Live mit automatischem Rückfall auf 3.8
 - Automatisches Neuverbinden, Ton-Unterbrechung erkennen, Sicherung, alte Daten aus Version 1 werden übernommen
 
@@ -108,6 +108,7 @@ Die KI ersetzt keine Menschen, sondern ermutigt, auf andere zuzugehen.
 - Wie alt ist die Nichte? (unter 18 → nicht erlaubt)
 - Rechnungskonto bei Google einrichten, bevor andere die App nutzen? Mit Ausgabenbegrenzung?
 - Türkische Texte von einer Muttersprachlerin prüfen lassen
+- Für Menschen ohne Technik-Erfahrung bleibt der eigene Gemini-Schlüssel die größte Hürde (Google-Seite ggf. nur auf Englisch) → Phase 2 löst das
 - Vater: welches Telefon, Angehörigen-Modus, Umgang mit fortschreitender Demenz
 - Geschäftsmodell und Zielgruppe für das spätere Produkt
 
@@ -143,6 +144,7 @@ Die KI ersetzt keine Menschen, sondern ermutigt, auf andere zuzugehen.
 - Tests: `tests/` (nachgebauter Google-Server + Browser-Tests), siehe `CLAUDE.md`
 
 ## Änderungsverlauf
+- **2.1** (14.12.2026): Einrichtung Alter → Name → Buddy, Alter ab 18 wird geprüft, Anleitung zum Schlüssel auf DE/EN/TR
 - **2.0** (14.12.2026): Chat wie WhatsApp mit Anruf aus dem Chat, Oberfläche DE/EN/TR, Buddys auf Türkisch, Rollen „Vertraute Zuhörerin“ und „Bewerbungstrainer“, positive Grundhaltung, Hilfetelefon-Nummern, Altersbestätigung, korrigierter Datenschutzhinweis, Gemini 4 Live mit Rückfall, Gedächtnis auch aus Chats
 - **1.3** (19.11.2026): Google-Suche im Gespräch (pro Buddy), fachlich geschärfte Experten-Rollen
 - **1.2** (19.11.2026): Rollen Marketing, Recruiting, CEO-Sparring, IT und „Eigene Rolle“

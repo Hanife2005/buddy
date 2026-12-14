@@ -27,6 +27,7 @@ python3 test_app.py          # Einrichtung (inkl. Sprachwechsel), Chat, Anruf, N
 python3 test_robust.py       # Neuverbinden nach Abbruch und wenn Google schweigt
 python3 test_rollen.py       # Rollen, eigene Rolle, Vertraulichkeitshinweis, Google-Suche im Chat und Anruf
 python3 test_migration.py    # Daten aus Version 1 werden übernommen
+python3 test_tuerkisch.py    # Handy auf Türkisch: Einrichtung und Chat komplett auf Türkisch
 OHNE_SUCHE=1 node mock-server.js &  &&  python3 test_ohne_suche.py   # Rückfall, wenn Google die Suche ablehnt
 SETUP_STRENG=1 node mock-server.js &  &&  python3 test_fallback.py   # vereinfachte Einstellungen
 OHNE_V4=1 node mock-server.js &  &&  python3 test_v4_rueckfall.py   # Rückfall von gemini-4-live auf 3.8

@@ -1,6 +1,6 @@
 // Buddy – Anweisungen an die KI (Persönlichkeit, Regeln, Gedächtnis).
 
-import { ROLLEN, bewertungenProTag, tagSchluessel } from './store.js?v=5';
+import { ROLLEN, bewertungenProTag, tagSchluessel } from './store.js?v=6';
 
 const ROLLEN_ANWEISUNG = {
   vertraut: (n) =>

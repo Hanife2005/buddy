@@ -292,3 +292,7 @@ details.karte summary { cursor: pointer; }
   .system-hinweis { background: #3a3013; color: #f5e2a8; }
 }
 body[data-ansicht="chat"] .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+.anleitung-box { background: var(--karte); border: 1px solid var(--rand); border-radius: 10px; padding: 10px 12px; margin: -4px 0 14px; font-weight: 400; }
+.anleitung-box summary { cursor: pointer; color: var(--akzent); font-weight: 600; }
+.anleitung-box ol { padding-left: 20px; margin: 8px 0 0; }
+.anleitung-box li { margin: 6px 0; }
